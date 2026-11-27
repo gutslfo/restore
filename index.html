@@ -74,6 +74,8 @@ if (-not (Have gh)) {
     } catch { Write-Output "  GitHub CLI download failed: $_" }
     Sync-Path
 }
+# Paths over Windows' 260-character limit exist in some repos (2026-11-27: "Filename too long" on checkout).
+if (Have git) { git config --global core.longpaths true }
 if (-not ((Have git) -and (Have gh))) {
     Write-Output ''
     Write-Output 'STOP: Git or GitHub CLI is still missing. Install them by hand (git-scm.com, cli.github.com),'
