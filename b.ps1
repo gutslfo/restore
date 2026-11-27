@@ -16,7 +16,9 @@ function Winget-Ok {
     return ([int]$matches[1] -gt 1 -or [int]$matches[2] -ge 6)
 }
 if (-not (Winget-Ok)) {
-    Write-Output 'Step 1/4: winget is missing or too old, updating it (a few minutes)...'
+    Write-Output 'Step 1/4: winget is missing or too old, updating it.'
+    Write-Output '  It downloads a few hundred MB and shows nothing meanwhile: 10-15 min on slow Wi-Fi is normal.'
+    Write-Output '  If asked about the "untrusted publisher" Microsoft Corporation, answer A.'
     try {
         Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction SilentlyContinue
         $scope = if ($admin) { 'AllUsers' } else { 'CurrentUser' }
@@ -77,7 +79,13 @@ gh auth setup-git
 # 4. The private config repo carries the real restore.
 Write-Output 'Step 4/4: downloading gutslfo/claude-config and restoring'
 $cfg = Join-Path $env:TEMP 'claude-config'
-if (Test-Path $cfg) { Remove-Item -Recurse -Force $cfg }
-gh repo clone gutslfo/claude-config $cfg
-if (-not (Test-Path "$cfg\restore\restore.ps1")) { Write-Output 'STOP: could not download gutslfo/claude-config. Check the connection and run the same line again.'; return }
+# A dropped connection mid-clone (seen 2026-11-27 when changing Wi-Fi) leaves a broken copy: start clean, 3 tries.
+foreach ($try in 1..3) {
+    if (Test-Path $cfg) { Remove-Item -Recurse -Force $cfg }
+    gh repo clone gutslfo/claude-config $cfg
+    $ok = ($LASTEXITCODE -eq 0) -and (Test-Path "$cfg\restore\restore.ps1")
+    if ($ok) { break }
+    if ($try -lt 3) { Write-Output "  download interrupted, retrying in 20 s (try $($try + 1) of 3)"; Start-Sleep 20 }
+}
+if (-not $ok) { Write-Output 'STOP: could not download gutslfo/claude-config. Check the connection and run the same line again.'; return }
 powershell -NoProfile -ExecutionPolicy Bypass -File "$cfg\restore\restore.ps1" -ConfigClone $cfg
